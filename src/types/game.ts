@@ -10,6 +10,7 @@ export type Arrow = {
 export type Level = { size: number; arrows: Arrow[] };
 export type Run = { level: Level; history: string[]; mistakes: number; moves: number };
 export type Session = Run & {
+  layoutVersion: 1 | 2 | 3;
   number: number;
   date: string | null;
   elapsed: number;

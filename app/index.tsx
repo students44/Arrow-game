@@ -46,17 +46,15 @@ export default function Home() {
         }}
       >
         <View style={[row, { justifyContent: 'space-between' }]}>
+          <View style={row}>
+            <Icon name="infinite" size={22} color={t.accent} />
+            <Label size={14} color={t.accent}>
+              Endless campaign
+            </Label>
+          </View>
           <Label size={14} color={t.muted}>
-            Campaign
+            {count} cleared
           </Label>
-          <Label size={14} color={t.accent}>
-            {count} / 100 complete
-          </Label>
-        </View>
-        <View style={{ height: 7, backgroundColor: t.line, borderRadius: 10, marginTop: -7 }}>
-          <View
-            style={{ width: `${count}%`, height: 7, borderRadius: 10, backgroundColor: t.primary }}
-          />
         </View>
         <Button
           icon="play"
@@ -104,7 +102,7 @@ export default function Home() {
           style={[row, { backgroundColor: t.tint, borderRadius: 18, minHeight: 56 }]}
         >
           <Icon name="grid" color={t.accent} size={19} />
-          <Label color={t.accent}>All levels</Label>
+          <Label color={t.accent}>Choose level</Label>
         </Tap>
         <Tap label="How to play" style={row} onPress={() => router.push('/help')}>
           <Icon name="help-circle-outline" size={19} color={t.muted} />

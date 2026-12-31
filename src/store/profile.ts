@@ -1,5 +1,5 @@
 import { restartLevel, checkWinCondition, removeArrow, canRemoveArrow } from '../engine/core';
-import { generateLevel, dailyLevel } from '../engine/generate';
+import { currentLayout, generateLevel, dailyLevel } from '../engine/generate';
 import type { Profile, Session } from '../types/game';
 export const defaults = (): Profile => ({
   settings: { theme: 'system', sound: true, music: false, vibration: true },
@@ -9,10 +9,18 @@ export const defaults = (): Profile => ({
   campaign: null,
   daily: null,
 });
-export const unlocked = (p: Profile) => Math.min(100, 1 + Object.keys(p.stars).length);
-export function fresh(number: number, date: string | null = null): Session {
+export const unlocked = (p: Profile) => 1 + Object.keys(p.stars).length;
+export function fresh(
+  number: number,
+  date: string | null = null,
+  layoutVersion: Session['layoutVersion'] = currentLayout,
+): Session {
+  const level = date
+    ? dailyLevel(date, layoutVersion)
+    : generateLevel(number, undefined, layoutVersion);
   return {
-    ...restartLevel(date ? dailyLevel(date) : generateLevel(number)),
+    ...restartLevel(level),
+    layoutVersion,
     date,
     number,
     elapsed: 0,
@@ -59,11 +67,14 @@ function restore(s: Session | null, daily: boolean, max: number) {
       !valid(s.elapsed) ||
       !valid(s.moves) ||
       !Array.isArray(s.history) ||
-      s.history.length > 64 ||
       s.moves < s.history.length + s.mistakes
     )
       return null;
-    let r = fresh(s.number, s.date);
+    // Saves made before the difficulty update have no layout version.
+    const version = s.layoutVersion ?? 1;
+    if (version !== 1 && version !== 2 && version !== currentLayout) return null;
+    let r = fresh(s.number, s.date, version);
+    if (s.history.length > r.level.arrows.length) return null;
     for (const id of s.history) {
       if (!canRemoveArrow(r.level, id)) return null;
       r = removeArrow(r, id);
@@ -87,7 +98,7 @@ export function decode(raw: string | null): Profile {
     const data = JSON.parse(raw ?? 'null') as Profile;
     if (!data || typeof data !== 'object') return p;
     p.coins = valid(data.coins) ? data.coins : p.coins;
-    for (let i = 1; i <= 100 && valid(data.stars?.[i], 3) && data.stars[i] > 0; i++)
+    for (let i = 1; valid(data.stars?.[i], 3) && data.stars[i] > 0; i++)
       p.stars[i] = data.stars[i];
     if (Array.isArray(data.days)) p.days = [...new Set(data.days.filter(day))];
     const prefs = data.settings;
@@ -97,7 +108,7 @@ export function decode(raw: string | null): Profile {
         if (typeof prefs[k] === 'boolean') p.settings[k] = prefs[k];
     }
     p.campaign = restore(data.campaign, false, unlocked(p));
-    p.daily = restore(data.daily, true, 100);
+    p.daily = restore(data.daily, true, unlocked(p));
     return p;
   } catch {
     return defaults();

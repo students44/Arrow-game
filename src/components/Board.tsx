@@ -1,9 +1,18 @@
 import { memo, useEffect, useMemo } from 'react';
-import { Platform, Pressable } from 'react-native';
+import { View } from 'react-native';
+import {
+  GestureDetector,
+  useCompetingGestures,
+  usePanGesture,
+  useTapGesture,
+} from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
 import Animated, {
   useSharedValue,
   useAnimatedProps,
+  useAnimatedStyle,
+  withSpring,
+  ReduceMotion,
   withTiming,
   withRepeat,
   Easing,
@@ -11,7 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { bodyAt, getArrowExitPath } from '../engine/core';
-import { hitTest, arrowPath } from '../engine/geometry';
+import { hitTest, arrowPath, boardPoint, boardTransform, snapTurn } from '../engine/geometry';
 import type { Arrow, Level } from '../types/game';
 import { useTheme } from '../hooks/useTheme';
 import { useGame, type Motion } from '../store/game';
@@ -106,46 +115,106 @@ export const Board = memo(function Board({
   const tap = useGame((s) => s.tap);
   const unit = side / (level.size + 1);
   const width = Math.max(0.113, Math.min(0.21, 3.8 / unit));
+  // A single dotted path keeps the grid cheap even on the largest boards.
+  const grid = useMemo(() => {
+    const size = level.size;
+    return Array.from(
+      { length: size * size },
+      (_, i) => `M${i % size} ${Math.floor(i / size)}h0.001`,
+    ).join(' ');
+  }, [level.size]);
+  const turns = useSharedValue(0);
+  const start = useSharedValue(0);
+  const axis = useSharedValue<'x' | 'y' | null>(null);
+  const distance = side * 0.38;
+  const pan = usePanGesture({
+    minDistance: 9,
+    maxPointers: 1,
+    onActivate: () => {
+      'worklet';
+      cancelAnimation(turns);
+      start.set(turns.get());
+      axis.set(null);
+    },
+    onUpdate: ({ translationX, translationY }) => {
+      'worklet';
+      if (!axis.get() && (translationX || translationY)) {
+        axis.set(Math.abs(translationX) >= Math.abs(translationY) ? 'x' : 'y');
+      }
+      const offset = axis.get() === 'x' ? translationX : translationY;
+      turns.set(start.get() + offset / distance);
+    },
+    onDeactivate: ({ velocityX, velocityY, canceled }) => {
+      'worklet';
+      const velocity = canceled ? 0 : (axis.get() === 'x' ? velocityX : velocityY) / distance;
+      const target = canceled ? Math.round(start.get()) : snapTurn(turns.get(), velocity);
+      turns.set(
+        withSpring(target, {
+          duration: 400,
+          dampingRatio: 0.8,
+          velocity,
+          overshootClamping: true,
+          reduceMotion: ReduceMotion.System,
+        }),
+      );
+    },
+  });
+  const select = (x: number, y: number) => {
+    const id = hitTest(level, x / unit - 1, y / unit - 1);
+    if (id) tap(id);
+  };
+  const press = useTapGesture({
+    enabled: !motion,
+    maxDistance: 8,
+    onActivate: ({ x, y }) => {
+      'worklet';
+      const [u, v] = boardPoint(x, y, side, turns.get());
+      scheduleOnRN(select, u, v);
+    },
+  });
+  const gesture = useCompetingGestures(pan, press);
+  const rotation = useAnimatedStyle(() => {
+    const { angle, scale } = boardTransform(turns.get());
+    return { transform: [{ rotate: `${angle}rad` }, { scale }] };
+  });
   return (
-    <Pressable
-      disabled={!!motion}
-      accessibilityLabel="Puzzle board"
-      accessibilityHint="Tap any part of an arrow to send it forward"
-      style={{ width: side, height: side }}
-      onPress={({ nativeEvent: e, currentTarget }) => {
-        let { locationX: x, locationY: y } = e;
-        // React Native Web forwards a DOM click. Measure relative to the board,
-        // even when the SVG path is the browser's original event target.
-        if (Platform.OS === 'web') {
-          const rect = (currentTarget as unknown as HTMLElement).getBoundingClientRect();
-          const mouse = e as unknown as MouseEvent;
-          x = mouse.clientX - rect.left;
-          y = mouse.clientY - rect.top;
-        }
-        const id = hitTest(level, x / unit - 1, y / unit - 1);
-        if (id) tap(id);
-      }}
-    >
-      <Svg
-        pointerEvents="none"
-        width={side}
-        height={side}
-        viewBox={'-1 -1 ' + (level.size + 1) + ' ' + (level.size + 1)}
+    <GestureDetector gesture={gesture}>
+      <View
+        accessible
+        accessibilityLabel="Puzzle board"
+        accessibilityHint="Tap an arrow to send it forward. Drag to rotate the board."
+        style={{ width: side, height: side }}
       >
-        {level.arrows.map((a) =>
-          !a.active ? null : motion?.id === a.id || hint === a.id ? (
-            <Moving
-              key={a.id}
-              a={a}
-              size={level.size}
-              motion={motion?.id === a.id ? motion : null}
-              width={width}
+        <Animated.View pointerEvents="none" style={rotation}>
+          <Svg
+            pointerEvents="none"
+            width={side}
+            height={side}
+            viewBox={'-1 -1 ' + (level.size + 1) + ' ' + (level.size + 1)}
+          >
+            <Path
+              d={grid}
+              stroke={t.primary}
+              strokeOpacity={0.24}
+              strokeWidth={width * 0.75}
+              strokeLinecap="round"
             />
-          ) : (
-            <StaticArrow key={a.id} a={a} width={width} ink={t === dark ? t.ink : a.color} />
-          ),
-        )}
-      </Svg>
-    </Pressable>
+            {level.arrows.map((a) =>
+              !a.active ? null : motion?.id === a.id || hint === a.id ? (
+                <Moving
+                  key={a.id}
+                  a={a}
+                  size={level.size}
+                  motion={motion?.id === a.id ? motion : null}
+                  width={width}
+                />
+              ) : (
+                <StaticArrow key={a.id} a={a} width={width} ink={t === dark ? t.ink : a.color} />
+              ),
+            )}
+          </Svg>
+        </Animated.View>
+      </View>
+    </GestureDetector>
   );
 });

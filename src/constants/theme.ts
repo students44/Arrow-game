@@ -29,5 +29,3 @@ export const dark = {
   soft: '#192244',
 };
 export type Palette = typeof light;
-export const tiers = ['Easy', 'Medium', 'Hard', 'Expert'];
-export const tier = (n: number) => (n <= 20 ? 0 : n <= 45 ? 1 : n <= 75 ? 2 : 3);

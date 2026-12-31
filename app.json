@@ -18,7 +18,10 @@
       "adaptiveIcon": {
         "backgroundColor": "#635FF0",
         "foregroundImage": "./assets/images/adaptive.png"
-      }
+      },
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png",
@@ -47,6 +50,16 @@
         }
       ],
       "expo-asset"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "0d3362d9-b62e-42b3-8c26-9eee09d78bfa"
+      }
+    }
   }
 }

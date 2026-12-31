@@ -2,7 +2,7 @@ import type { Cell } from '../types/game';
 export const tutorials: { size: number; paths: Cell[][]; tip: string }[] = [
   {
     size: 6,
-    tip: 'Tap an arrow with a clear path to the edge.',
+    tip: 'Tap a clear arrow or drag to rotate.',
     paths: [
       [
         [0, 2],

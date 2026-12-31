@@ -84,7 +84,7 @@ export default function Settings() {
         <Dialog close={close} title={dialog === 'about' ? 'Arrow Escape' : 'Reset progress?'}>
           <Label style={{ lineHeight: 24 }} weight="500" color={t.muted}>
             {dialog === 'about'
-              ? 'Maze Puzzle  ·  Version 1.0.0\n100 puzzles and a new challenge every day. Your progress is saved locally on this device.'
+              ? 'Maze Puzzle  ·  Version 1.0.0\nEndless levels and a new challenge every day. Your progress is saved locally on this device.'
               : 'This erases saved puzzles, coins, stars and your daily streak. Your settings will stay the same. This cannot be undone.'}
           </Label>
           {dialog === 'reset' && (

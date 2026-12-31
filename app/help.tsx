@@ -12,6 +12,10 @@ export default function Help() {
           'Tap anywhere on a line. Its head travels straight ahead, pulling the tail around every corner.',
         ],
         [
+          'Rotate the board',
+          'Drag across the board to turn it. Lift your finger to snap it into place. Turning is free and keeps every path intact.',
+        ],
+        [
           'Clear a route',
           'An arrow needs an open lane to the edge. Remove the arrows in front of it first.',
         ],

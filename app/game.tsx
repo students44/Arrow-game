@@ -21,9 +21,18 @@ import { Board } from '../src/components/Board';
 import { useGame, current, ended } from '../src/store/game';
 import { checkWinCondition } from '../src/engine/core';
 import { tutorials } from '../src/data/tutorials';
-import { tiers, tier } from '../src/constants/theme';
+import { difficulty } from '../src/engine/generate';
 import { save } from '../src/services/storage';
 import { clock } from '../src/utils/date';
+
+function boardTip(n: number, date: string | null, hint: string | null, blocked: boolean) {
+  if (blocked) return ['alert-circle-outline', 'Blocked! Try clearing its path first.'] as const;
+  if (hint) return ['bulb-outline', 'Follow the glowing arrow.'] as const;
+  if (date) return ['calendar-outline', date] as const;
+  const tip = tutorials[n - 1]?.tip;
+  if (tip && n > 1) return ['information-circle-outline', tip] as const;
+  return ['sync-outline', tip ?? 'Tap an arrow or drag to rotate.'] as const;
+}
 
 export default function Game() {
   const s = useGame(),
@@ -63,9 +72,10 @@ export default function Game() {
   const { number: n, date, level, history, mistakes, hint } = r;
   const complete = checkWinCondition(r);
   const busy = !!s.motion;
-  const message = date ? 'Daily challenge' : tiers[tier(n)];
+  const message = date ? 'Daily challenge' : difficulty(n);
   const pause = s.paused && !ended(r);
   const replay = () => s.restart();
+  const [tipIcon, tipText] = boardTip(n, date, hint, !!s.motion?.blocked);
   return (
     <Page scroll={false}>
       <Stack.Screen options={{ gestureEnabled: false }} />
@@ -89,6 +99,12 @@ export default function Game() {
               color={i <= 3 - mistakes ? t.error : t.muted}
             />
           ))}
+        </View>
+        <View style={[row, { gap: 5 }]}>
+          <Icon name="time-outline" size={17} color={t.muted} />
+          <Label size={14} color={t.muted} style={{ fontVariant: ['tabular-nums'] }}>
+            {clock(r.elapsed)}
+          </Label>
         </View>
         <Balance amount={s.profile.coins} />
       </View>
@@ -121,25 +137,20 @@ export default function Game() {
             ]}
           >
             <View style={{ borderRadius: 24, overflow: 'hidden' }}>
-              <Board level={level} side={side} motion={s.motion} hint={hint} />
+              <Board key={date ?? n} level={level} side={side} motion={s.motion} hint={hint} />
             </View>
           </View>
         )}
       </View>
-      <View style={{ minHeight: small ? 44 : 70, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={[row, { minHeight: small ? 44 : 70, justifyContent: 'center' }]}>
+        <Icon name={tipIcon} size={18} color={s.motion?.blocked ? t.error : t.accent} />
         <Label
           size={small ? 12 : 14}
           weight="600"
           color={s.motion?.blocked ? t.error : t.muted}
-          style={{ textAlign: 'center' }}
+          style={{ textAlign: 'center', flexShrink: 1 }}
         >
-          {s.motion?.blocked
-            ? 'Blocked! Try clearing its path first.'
-            : hint
-              ? 'Follow the glowing arrow.'
-              : date
-                ? date
-                : (tutorials[n - 1]?.tip ?? 'Find a clear path to the edge.')}
+          {tipText}
         </Label>
       </View>
       <View style={[row, { gap: 10, paddingBottom: small ? 0 : 14 }]}>
@@ -193,11 +204,7 @@ export default function Game() {
             <>
               <Stars count={3 - mistakes} size={42} />
               <Label style={{ textAlign: 'center' }}>
-                {date
-                  ? 'Daily challenge complete'
-                  : n === 100
-                    ? 'All 100 levels complete!'
-                    : 'Level ' + n + ' complete'}
+                {date ? 'Daily challenge complete' : 'Level ' + n + ' complete'}
               </Label>
               <View
                 style={[
@@ -229,7 +236,7 @@ export default function Game() {
                   <Label>{clock(r.elapsed)}</Label>
                 </View>
               </View>
-              {!date && n < 100 && (
+              {!date && (
                 <Button label="Next level" icon="arrow-forward" onPress={() => s.start(n + 1)} />
               )}
             </>

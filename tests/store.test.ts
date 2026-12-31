@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { current, useGame } from '../src/store/game';
-import { decode, defaults, encode, unlocked } from '../src/store/profile';
+import { decode, defaults, encode, fresh, unlocked } from '../src/store/profile';
 import { load, save, KEY } from '../src/services/storage';
 import { getHint, canRemoveArrow, checkGameOver, checkWinCondition } from '../src/engine/core';
 import { dateKey, streak } from '../src/utils/date';
@@ -94,6 +94,49 @@ test('daily reward is unique and daily play preserves campaign', () => {
   expect(state().profile.coins).toBe(160);
   expect(state().profile.campaign!.history).toHaveLength(1);
   expect(streak(['2026-12-31', '2027-01-01'], new Date(2027, 0, 2))).toBe(2);
+});
+test('old saves resume their original arrows until a new attempt starts', () => {
+  const campaign = { ...run(), layoutVersion: undefined, history: ['a1'], moves: 1 };
+  const daily = { ...run(), layoutVersion: undefined, date: '2026-12-29' };
+  const p = decode(JSON.stringify({ ...defaults(), campaign, daily }));
+  expect(p.campaign?.level.arrows).toHaveLength(5);
+  expect(p.campaign?.level.arrows[1].active).toBe(false);
+  expect(p.daily?.level.arrows).toHaveLength(18);
+  expect(decode(encode(p))).toEqual(p);
+  useGame.setState({ profile: p });
+  state().start(1);
+  expect(run().history).toEqual(['a1']);
+  state().restart();
+  expect(run().level.arrows).toHaveLength(20);
+  expect(run().history).toEqual([]);
+});
+test('version 2 boards retain their original layout and legal history', () => {
+  const old = fresh(1, null, 2);
+  const id = getHint(old.level)!;
+  const campaign = { ...old, moves: 1, history: [id] };
+  const saved = decode(encode({ ...defaults(), campaign }));
+  expect(saved.campaign?.level.arrows).toHaveLength(10);
+  expect(saved.campaign?.level.arrows.find((a) => a.id === id)?.active).toBe(false);
+});
+test('clearing 100 unlocks 101, saves progress, and keeps awarding new levels', () => {
+  const stars = Object.fromEntries(Array.from({ length: 99 }, (_, i) => [i + 1, 3]));
+  useGame.setState({ profile: { ...defaults(), stars } });
+  state().start(100);
+  win();
+  expect(unlocked(state().profile)).toBe(101);
+  state().start(101);
+  expect(run().number).toBe(101);
+  move(getHint(run().level)!);
+  const saved = decode(encode(state().profile));
+  expect(saved).toEqual(state().profile);
+  useGame.setState({ profile: saved });
+  win();
+  expect(unlocked(decode(encode(state().profile)))).toBe(102);
+  expect(state().profile.coins).toBe(160);
+  state().start(103);
+  expect(run().number).toBe(101);
+  state().start(102);
+  expect(run().number).toBe(102);
 });
 test('storage roundtrip rebuilds live sessions and handles damaged data', async () => {
   expect(decode(null)).toEqual(defaults());
